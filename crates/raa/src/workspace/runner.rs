@@ -46,7 +46,7 @@ impl Repository {
             .env("GIT_NO_LAZY_FETCH", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_OPTIONAL_LOCKS", "0")
-            .env("GIT_DIR", self.root.join(".git"))
+            .env("GIT_DIR", ".git")
             .args([
                 "--literal-pathspecs",
                 "-c",
@@ -81,7 +81,17 @@ impl Repository {
                 .env(format!("GIT_{role}_EMAIL"), "raa@local.invalid")
                 .env(format!("GIT_{role}_DATE"), "@946684800 +0000");
         }
+        #[cfg(windows)]
+        cmd.env(
+            "SystemRoot",
+            env::var_os("SystemRoot").context("missing SystemRoot")?,
+        );
         if let Some(path) = &self.index {
+            #[cfg(windows)]
+            let path = path
+                .to_str()
+                .context("non-UTF-8 index path")?
+                .trim_start_matches(r"\\?\");
             cmd.env("GIT_INDEX_FILE", path);
         }
         let mut child = cmd.spawn().context("launch git")?;
