@@ -275,6 +275,16 @@ impl Git {
             self.parent(candidate)? == parent,
             "unexpected private commit parent"
         );
+        self.commit_staged(parent, &self.tree(candidate)?, message, spec)
+    }
+
+    fn commit_staged(
+        &self,
+        parent: &str,
+        candidate: &str,
+        message: &str,
+        spec: &Spec,
+    ) -> Result<String> {
         let changes = self.repo.bytes(
             &[
                 "diff-tree",
@@ -304,7 +314,7 @@ impl Git {
             }
         }
         let tree = if reset.is_empty() {
-            self.tree(candidate)?
+            candidate.to_owned()
         } else {
             self.indexed(candidate, |repo| {
                 repo.bytes(
@@ -351,39 +361,11 @@ impl Git {
         if tree == self.tree(parent)? {
             return Ok(parent.into());
         }
-        let candidate = target
-            .commit_if_tree("RAA private candidate", parent, &tree)
-            .await?
-            .head;
         let git = self.clone();
         let spec = spec.clone();
         let parent = parent.to_owned();
         let message = message.to_owned();
-        tokio::task::spawn_blocking(move || {
-            git.finish_candidate(&parent, &candidate, &message, &spec)
-        })
-        .await?
-    }
-
-    fn finish_candidate(
-        &self,
-        parent: &str,
-        candidate: &str,
-        message: &str,
-        spec: &Spec,
-    ) -> Result<String> {
-        let revision = self.normalize(parent, candidate, message, spec);
-        let retained = format!("refs/cadre/candidates/{}", self.oid(candidate)?);
-        let cleanup = self.repo.bytes(
-            &["update-ref", "--no-deref", "-d", &retained, candidate],
-            &[],
-        );
-        match (revision, cleanup) {
-            (Err(cause), Err(cleanup)) => {
-                Err(cause.context(format!("cleanup also failed: {cleanup}")))
-            }
-            (revision, Ok(_)) => revision,
-            (Ok(_), Err(cleanup)) => Err(cleanup),
-        }
+        tokio::task::spawn_blocking(move || git.commit_staged(&parent, &tree, &message, &spec))
+            .await?
     }
 }

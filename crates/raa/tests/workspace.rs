@@ -108,7 +108,12 @@ async fn private_lease_exports_binary_and_mode_without_checkout_changes() -> Res
 chmod +x 'file with spaces'
 echo dirty > dist/tracked
 echo build > dist/out"#;
-    let edit = target.exec(Launch::new("/bin/sh", ["-ec", script])).await?;
+    let shell = if cfg!(target_os = "macos") {
+        "/bin/sh"
+    } else {
+        "/usr/bin/sh"
+    };
+    let edit = target.exec(Launch::new(shell, ["-ec", script])).await?;
     assert_eq!(edit.report.exit_code, Some(0));
     let result = repo
         .capture(&session, &lease, &base, "task\n\nRAA-Task: first", &spec)

@@ -89,10 +89,15 @@ struct Command {
 }
 
 fn relocate(arg: &str, source: &Path, mirror: &Path) -> Result<String> {
-    let Some(index) = arg.find(source.to_str().context("non-UTF-8 source path")?) else {
+    let source_text = source.to_str().context("non-UTF-8 source path")?;
+    #[cfg(windows)]
+    let normalized = arg.replace('/', "\\");
+    #[cfg(not(windows))]
+    let normalized = arg;
+    let Some(index) = normalized.find(source_text) else {
         return Ok(arg.to_owned());
     };
-    let Ok(local) = Path::new(&arg[index..]).strip_prefix(source) else {
+    let Ok(local) = Path::new(&normalized[index..]).strip_prefix(source) else {
         return Ok(arg.to_owned());
     };
     Ok(format!(
